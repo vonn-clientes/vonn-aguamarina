@@ -52,7 +52,7 @@ function normalizar(r: unknown): AiMsg | null {
 
 export async function aiChat(
   messages: AiMsg[],
-  opts: { temperature: number; maxTokens: number; tools?: unknown[]; timeoutMs: number },
+  opts: { temperature: number; maxTokens: number; tools?: unknown[]; timeoutMs: number; effort?: "low" | "medium" | "high" },
 ): Promise<AiMsg | null> {
   const ai = binding();
   if (!ai) return null;
@@ -63,7 +63,7 @@ export async function aiChat(
           messages,
           temperature: opts.temperature,
           max_tokens: opts.maxTokens,
-          reasoning_effort: "low",
+          reasoning_effort: opts.effort ?? "low",
           ...(opts.tools ? { tools: opts.tools, tool_choice: "auto" } : {}),
         }),
         new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), opts.timeoutMs)),

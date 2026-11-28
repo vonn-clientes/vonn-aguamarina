@@ -36,7 +36,7 @@ export async function POST(req: Request) {
 
   for (let step = 0; step < 5; step++) {
     let out: Msg | null = null;
-    out = await aiChat(msgs, { temperature: 0.4, maxTokens: 1200, tools: TOOLS as unknown[], timeoutMs: 25_000 });
+    out = await aiChat(msgs, { temperature: 0.3, maxTokens: 1600, tools: TOOLS as unknown[], timeoutMs: 40_000, effort: "medium" });
     if (!out) return NextResponse.json({ reply: "Uy, no pude pensar ahora mismo. Probá de nuevo en un ratito 💙", pending });
     const calls = out.tool_calls ?? [];
     if (!calls.length) {
