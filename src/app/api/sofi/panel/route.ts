@@ -1,38 +1,13 @@
 import { NextResponse } from "next/server";
 import { getMembership } from "@/lib/auth";
 import { query } from "@/lib/db";
+import { aiChat, aiDisponible } from "@/lib/ai";
 import { isWrite, panelPrompt, runTool, TOOLS, type PendingAction } from "@/lib/sofi-panel";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-type Provider = { base: string; key: string; model: string };
-function providers(): Provider[] {
-  const out: Provider[] = [];
-  for (const s of ["", "_2", "_3"]) {
-    const key = process.env[`SOFI_API_KEY${s}`], base = process.env[`SOFI_BASE_URL${s}`], model = process.env[`SOFI_MODEL${s}`];
-    if (key && base && model) out.push({ base: base.replace(/\/$/, ""), key, model });
-  }
-  return out;
-}
-
 type Msg = { role: string; content?: string | null; tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[]; tool_call_id?: string };
-
-async function call(p: Provider, messages: Msg[], tools: boolean): Promise<Msg | null> {
-  try {
-    const res = await fetch(`${p.base}/chat/completions`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${p.key}` },
-      body: JSON.stringify({ model: p.model, temperature: 0.4, max_tokens: 1200, ...(p.model.includes("gpt-oss") ? { reasoning_effort: "low" } : {}), messages, ...(tools ? { tools: TOOLS, tool_choice: "auto" } : {}) }),
-      signal: AbortSignal.timeout(25_000),
-    });
-    if (!res.ok) return null;
-    const j = await res.json();
-    return j?.choices?.[0]?.message ?? null;
-  } catch {
-    return null;
-  }
-}
 
 export async function POST(req: Request) {
   const m = await getMembership();
@@ -55,12 +30,13 @@ export async function POST(req: Request) {
 
   const ctx = { tenantId: m.tenant.id };
   const pending: PendingAction[] = [];
-  const provs = providers();
-  if (!provs.length) return NextResponse.json({ reply: "Todavía no tengo mi cerebro conectado 😅", pending: [] });
+  // En el panel se usa SOLO la IA de Cloudflare: acá viajan datos de clientas (nombres, teléfonos, turnos, caja)
+  // y no deben ir a proveedores externos gratuitos.
+  if (!aiDisponible()) return NextResponse.json({ reply: "Todavía no tengo mi cerebro conectado 😅", pending: [] });
 
   for (let step = 0; step < 5; step++) {
     let out: Msg | null = null;
-    for (const p of provs) { out = await call(p, msgs, true); if (out) break; }
+    out = await aiChat(msgs, { temperature: 0.4, maxTokens: 1200, tools: TOOLS as unknown[], timeoutMs: 25_000 });
     if (!out) return NextResponse.json({ reply: "Uy, no pude pensar ahora mismo. Probá de nuevo en un ratito 💙", pending });
     const calls = out.tool_calls ?? [];
     if (!calls.length) {

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { insertRow } from "@/lib/db";
+import { aiChat } from "@/lib/ai";
 import { fallbackReply, fold, getPublicSite, systemPrompt, type ChatMsg } from "@/lib/sofi";
 
 export const dynamic = "force-dynamic";
@@ -98,7 +99,10 @@ export async function POST(req: Request) {
 
   const system = systemPrompt(site, name);
   let text: string | null = null;
-  for (const p of providers()) { text = await ask(p, system, messages); if (text) break; }
+  // 1) IA de Cloudflare (los datos no salen de la cuenta). 2) Proveedores externos, si hay.
+  const viaCf = await aiChat([{ role: "system", content: system }, ...messages], { temperature: 0.5, maxTokens: 900, timeoutMs: 12_000 });
+  if (viaCf?.content && viaCf.content.trim()) text = viaCf.content.trim();
+  if (!text) for (const p of providers()) { text = await ask(p, system, messages); if (text) break; }
 
   // Opinión dejada por chat: se guarda OCULTA para que Ingrid la apruebe desde el panel.
   let savedReview = false;
